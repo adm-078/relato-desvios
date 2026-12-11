@@ -52,9 +52,10 @@
   // ---------- obra do link ----------
   let obra = null;
   async function resolverObra() {
-    const cod = new URLSearchParams(location.search).get('o');
     const guardada = ler('rd_obra', null);
-    if (!cod) return guardada;
+    // sem ?o= (aberto pelo ícone): usa o código guardado, mas busca o nome e as áreas atualizados
+    const cod = new URLSearchParams(location.search).get('o') || (guardada && guardada.codigo);
+    if (!cod) return null;
     try {
       const o = await api.obraDoCodigo(cod);
       if (!o) return { invalida: true };
