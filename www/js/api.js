@@ -97,6 +97,7 @@
   api.criarObra = (nome, codigo) => adm('/rest/v1/obras', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { nome, codigo } }).then(r => r[0]);
   api.alterarObra = (id, campos) => adm('/rest/v1/obras?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: campos }).then(r => r[0]);
   api.apagarObra = id => adm('/rest/v1/obras?id=eq.' + id, { method: 'DELETE' });
+  api.renomearAreaNosRelatos = (antiga, nova) => adm('/rest/v1/relatos?area=eq.' + encodeURIComponent(antiga), { method: 'PATCH', body: { area: nova } });
   api.lerCfg = async chave => {
     const r = await adm('/rest/v1/config?select=valor&chave=eq.' + encodeURIComponent(chave));
     return r && r[0] ? r[0].valor : null;

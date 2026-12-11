@@ -304,27 +304,80 @@
   $('gModo').querySelectorAll('button').forEach(b => b.onclick = () => { try { ui.gravar('rd_gmodo', b.dataset.m); } catch (e) {} desenharGraficos(); });
 
   // ---------- editar formulário: obras e áreas ----------
+  let editArea = -1, editObra = null;
+  const contaRelatos = id => relatos.filter(r => r.obra_id === id).length;
   function desenharEdit() {
     $('listaObras').innerHTML = obras.length ? obras.map(o => {
       const link = RD.linkObra(location.href, o.codigo);
+      if (editObra === o.id) {
+        return '<div class="obra" data-id="' + o.id + '"><input class="editar" value="' + RD.esc(o.nome) + '" aria-label="Nome da obra">' +
+          '<div class="acoes" style="margin-top:6px"><button class="btn pe" data-a="salvarNome">Salvar</button><button class="btn sec pe" data-a="cancelar">Cancelar</button></div></div>';
+      }
+      const n = contaRelatos(o.id);
       return '<div class="obra" data-id="' + o.id + '"><b>' + RD.esc(o.nome) + '</b>' + (o.ativo ? '' : ' <span class="sit erro">desativada</span>') +
+        ' <span class="muted">· ' + n + (n === 1 ? ' relato' : ' relatos') + '</span>' +
         '<div class="lk">' + RD.esc(link) + '</div><div class="acoes" style="margin-top:6px">' +
         '<button class="btn pe" data-a="copiar">Copiar link</button>' + (navigator.share ? '<button class="btn sec pe" data-a="enviar">Enviar…</button>' : '') +
+        '<button class="btn sec pe" data-a="editar">Editar nome</button>' +
         '<button class="btn sec pe" data-a="trocar">Trocar link</button>' +
-        '<button class="btn sec pe" data-a="ativo">' + (o.ativo ? 'Desativar' : 'Ativar') + '</button></div></div>';
+        '<button class="btn sec pe" data-a="ativo">' + (o.ativo ? 'Desativar' : 'Ativar') + '</button>' +
+        (n === 0 ? '<button class="btn vm pe" data-a="excluir">Excluir</button>' : '') + '</div></div>';
     }).join('') : '<div class="muted">Nenhuma obra ainda. Crie a primeira abaixo.</div>';
     $('listaObras').querySelectorAll('button').forEach(b => b.onclick = () => acaoObra(Number(b.closest('.obra').dataset.id), b.dataset.a));
-    $('listaAreas').innerHTML = areas.length ? areas.map((a, i) => '<div class="item" style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px">' + RD.esc(a) +
-      '<button class="btn sec pe" data-i="' + i + '" aria-label="Remover ' + RD.esc(a) + '">Remover</button></div>').join('') : '<div class="muted">Nenhuma área cadastrada.</div>';
-    $('listaAreas').querySelectorAll('button').forEach(b => b.onclick = () => salvarAreas(areas.filter((_, i) => i !== Number(b.dataset.i))));
+    $('listaAreas').innerHTML = areas.length ? areas.map((a, i) => editArea === i
+      ? '<div class="item" data-i="' + i + '" style="padding:8px 12px"><input class="editar" value="' + RD.esc(a) + '" aria-label="Nome da área">' +
+        '<div class="acoes" style="margin-top:6px"><button class="btn pe" data-a="salvar">Salvar</button><button class="btn sec pe" data-a="cancelar">Cancelar</button></div></div>'
+      : '<div class="item" data-i="' + i + '" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px"><span>' + RD.esc(a) + '</span>' +
+        '<span style="display:flex;gap:6px"><button class="btn sec pe" data-a="editar">Editar</button><button class="btn sec pe" data-a="remover" aria-label="Remover ' + RD.esc(a) + '">Remover</button></span></div>'
+    ).join('') : '<div class="muted">Nenhuma área cadastrada.</div>';
+    $('listaAreas').querySelectorAll('button').forEach(b => b.onclick = () => acaoArea(Number(b.closest('.item').dataset.i), b.dataset.a));
+    const ed = document.querySelector('#aEdit input.editar');
+    if (ed) { ed.focus(); ed.onkeydown = e => { if (e.key === 'Enter') ed.closest('.obra, .item').querySelector('button').click(); if (e.key === 'Escape') { editArea = -1; editObra = null; desenharEdit(); } }; }
+  }
+
+  async function acaoArea(i, a) {
+    const antiga = areas[i];
+    if (a === 'editar') { editArea = i; editObra = null; desenharEdit(); return; }
+    if (a === 'cancelar') { editArea = -1; desenharEdit(); return; }
+    if (a === 'remover') { await salvarAreas(areas.filter((_, k) => k !== i)); return; }
+    if (a === 'salvar') {
+      const nova = document.querySelector('#listaAreas input.editar').value.trim();
+      if (!nova) { ui.msg('Digite o nome da área.', 'er'); return; }
+      if (nova === antiga) { editArea = -1; desenharEdit(); return; }
+      if (areas.some((x, k) => k !== i && x.toLowerCase() === nova.toLowerCase())) { ui.msg('Essa área já existe.', 'er'); return; }
+      try {
+        await api.gravarCfg('areas', areas.map((x, k) => k === i ? nova : x));
+        await api.renomearAreaNosRelatos(antiga, nova);
+        areas = areas.map((x, k) => k === i ? nova : x);
+        relatos.forEach(r => { if (r.area === antiga) r.area = nova; });
+        editArea = -1; desenharEdit(); desenharRelatos(); desenharGraficos();
+        ui.msg('Área "' + antiga + '" agora se chama "' + nova + '" (inclusive nos relatos antigos).', 'ok', 6000);
+      } catch (e) { if (!falhaSessao(e)) ui.erro('Erro ao editar a área', e); }
+    }
   }
 
   async function acaoObra(id, a) {
     const o = obras.find(x => x.id === id);
     if (!o) return;
     const link = RD.linkObra(location.href, o.codigo);
+    if (a === 'editar') { editObra = id; editArea = -1; desenharEdit(); return; }
+    if (a === 'cancelar') { editObra = null; desenharEdit(); return; }
     try {
-      if (a === 'copiar') {
+      if (a === 'salvarNome') {
+        const nome = document.querySelector('#listaObras input.editar').value.trim();
+        if (!nome) { ui.msg('Digite o nome da obra.', 'er'); return; }
+        if (obras.some(x => x.id !== id && x.nome.toLowerCase() === nome.toLowerCase())) { ui.msg('Já existe uma obra com esse nome.', 'er'); return; }
+        Object.assign(o, await api.alterarObra(id, { nome }));
+        editObra = null;
+        ui.msg('Nome da obra salvo. O link continua o mesmo.', 'ok');
+        desenharRelatos();
+      } else if (a === 'excluir') {
+        if (contaRelatos(id)) { ui.msg('Essa obra tem relatos: use Desativar.', 'er'); return; }
+        if (!confirm('Excluir a obra ' + o.nome + '?\nO link dela para de funcionar.')) return;
+        await api.apagarObra(id);
+        obras = obras.filter(x => x.id !== id);
+        ui.msg('Obra ' + o.nome + ' excluída.', 'ok');
+      } else if (a === 'copiar') {
         try { await navigator.clipboard.writeText(link); ui.msg('Link da obra ' + o.nome + ' copiado.', 'ok'); }
         catch (e) { window.prompt('Copie o link:', link); }
       } else if (a === 'enviar') {

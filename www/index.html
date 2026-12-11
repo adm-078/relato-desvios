@@ -106,7 +106,8 @@ canvas.graf{width:100%;height:240px;display:block}
     <div id="pNovo">
       <div class="card">
         <p class="muted" style="margin:0 0 10px">Todos os campos são obrigatórios, menos a foto.</p>
-        <label style="margin-top:0">Tipo de desvio</label>
+        <label for="f_relator" style="margin-top:0">Nome do relator</label><input id="f_relator" autocomplete="name">
+        <label>Tipo de desvio</label>
         <div class="tipos" id="tipos">
           <button type="button" data-tipo="quase_acidente">Quase<br>acidente</button>
           <button type="button" data-tipo="condicao_insegura">Condição<br>insegura</button>
@@ -119,9 +120,8 @@ canvas.graf{width:100%;height:240px;display:block}
         </div>
         <label for="f_descricao">Descrição</label><textarea id="f_descricao" placeholder="O que você viu?"></textarea>
         <label for="f_sugestoes">Sugestões para melhoria</label><textarea id="f_sugestoes"></textarea>
-        <label for="f_relator">Nome do relator</label><input id="f_relator" autocomplete="name">
         <label for="f_area">Área</label><select id="f_area"></select>
-        <input id="f_areaOutra" class="hide" placeholder="Digite a área" style="margin-top:6px">
+        <input id="f_areaOutra" class="hide" placeholder="Escreva a área" style="margin-top:6px">
         <label>Foto (opcional)</label>
         <div class="dois">
           <button type="button" class="btn sec" id="btnCamera">📷 Tirar foto</button>

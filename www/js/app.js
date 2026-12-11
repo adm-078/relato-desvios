@@ -73,7 +73,7 @@
   function areasSelect() {
     const s = $('f_area'), atual = s.value || ler('rd_area', '');
     const areas = (obra && obra.areas) || [];
-    s.innerHTML = '<option value="">Escolha…</option>' + areas.map(a => '<option>' + RD.esc(a) + '</option>').join('') + '<option value="__outra">Outra…</option>';
+    s.innerHTML = '<option value="">Escolha…</option>' + areas.map(a => '<option>' + RD.esc(a) + '</option>').join('') + '<option value="__outra">Outros (escrever)</option>';
     if (atual && areas.includes(atual)) s.value = atual;
     else if (atual && atual !== '__outra') { s.value = '__outra'; $('f_areaOutra').value = atual; }
     $('f_areaOutra').classList.toggle('hide', s.value !== '__outra');

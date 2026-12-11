@@ -63,14 +63,14 @@
   const vazio = v => v == null || String(v).trim() === '';
   RD.validarFrente = function (d) {
     const f = [];
-    if (!d || !RD.TIPOS[d.tipo]) f.push('Tipo');
     d = d || {};
+    if (vazio(d.relator)) f.push('Nome do relator');
+    if (!RD.TIPOS[d.tipo]) f.push('Tipo');
     if (vazio(d.local)) f.push('Local da ocorrência');
     if (vazio(d.data)) f.push('Data');
     if (vazio(d.hora)) f.push('Hora');
     if (vazio(d.descricao)) f.push('Descrição');
     if (vazio(d.sugestoes)) f.push('Sugestões para melhoria');
-    if (vazio(d.relator)) f.push('Nome do relator');
     if (vazio(d.area)) f.push('Área');
     return f;
   };
