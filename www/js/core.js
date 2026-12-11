@@ -64,7 +64,6 @@
   RD.validarFrente = function (d) {
     const f = [];
     d = d || {};
-    if (vazio(d.relator)) f.push('Nome do relator');
     if (!RD.TIPOS[d.tipo]) f.push('Tipo');
     if (vazio(d.local)) f.push('Local da ocorrência');
     if (vazio(d.data)) f.push('Data');
@@ -74,6 +73,9 @@
     if (vazio(d.area)) f.push('Área');
     return f;
   };
+
+  // nome é opcional: em branco o relato vai como anônimo
+  RD.nomeRelator = n => (n == null || String(n).trim() === '') ? 'Anônimo' : String(n).trim();
 
   const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   RD.filtrarNome = function (lista, termo) {

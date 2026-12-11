@@ -29,7 +29,9 @@
     } catch (e) { return null; }
   }
 
-  RD.pdfRelato = async function (r, obraNome, logoBytes) {
+  // opts.soFrente: só o que o colaborador preencheu (sem medidas tomadas e sem a resposta do administrador)
+  RD.pdfRelato = async function (r, obraNome, logoBytes, opts) {
+    opts = opts || {};
     const L = root.PDFLib;
     if (!L) throw new Error('biblioteca do PDF não carregou');
     r = r || {};
@@ -39,7 +41,9 @@
     const fb = await doc.embedFont(L.StandardFonts.HelveticaBold);
     const fbi = await doc.embedFont(L.StandardFonts.HelveticaBoldOblique);
     const azul = L.rgb(...AZUL), preto = L.rgb(0.1, 0.1, 0.1), cinza = L.rgb(0.45, 0.45, 0.45);
-    const logo = logoBytes ? await doc.embedPng(logoBytes).catch(() => null) : null;
+    const lb = logoBytes || RD.logoBytes;
+    const logo = lb ? await doc.embedPng(lb).catch(() => null) : null;
+    if (logo) RD.__usouLogo = true;
 
     let pg, y;
     const rodapes = [];
@@ -48,15 +52,15 @@
       rodapes.push(pg);
       pg.drawRectangle({ x: M - 12, y: M - 12, width: W - 2 * M + 24, height: H - 2 * M + 24, borderColor: azul, borderWidth: 0.8 });
       if (logo) {
-        const s = Math.min(150 / logo.width, 46 / logo.height);
-        pg.drawImage(logo, { x: M, y: H - M - logo.height * s, width: logo.width * s, height: logo.height * s });
+        const s = Math.min(110 / logo.width, 42 / logo.height);
+        pg.drawImage(logo, { x: M, y: H - M - 42, width: logo.width * s, height: logo.height * s });
       } else {
         pg.drawText('FAGUNDES', { x: M, y: H - M - 26, size: 26, font: fbi, color: azul });
       }
       const tw = fb.widthOfTextAtSize(titulo, 15);
       pg.drawRectangle({ x: W - M - tw - 24, y: H - M - 34, width: tw + 24, height: 32, borderColor: azul, borderWidth: 1.6 });
       pg.drawText(titulo, { x: W - M - tw - 12, y: H - M - 23, size: 15, font: fb, color: azul });
-      y = H - M - 60;
+      y = H - M - 62;
       const info = ['R-01/025-01', 'Revisão: 00'];
       if (r.num) info.push('Nº ' + r.num);
       if (obraNome) info.push('Obra: ' + limpa(obraNome));
@@ -126,26 +130,29 @@
     campo('Local da ocorrência:', r.local, T1);
     campo('Data:', RD.fmtData(r.data) + (r.hora ? '        Hora: ' + r.hora : ''), T1);
     campo('Descrição:', r.descricao, T1, true);
-    campo('Medidas tomadas para solução:', r.medidas_tomadas, T1, true);
+    if (!opts.soFrente) campo('Medidas tomadas para solução:', r.medidas_tomadas, T1, true);
     campo('Sugestões para melhoria:', r.sugestoes, T1, true);
     campo('Nome do relator:', r.relator, T1);
     campo('Área:', r.area, T1);
     const foto = await imagem(doc, r.foto);
     if (foto) {
+      // foto grande e centralizada, sempre na mesma página: encolhe para caber no espaço que sobra.
+      // A imagem fica guardada na resolução original (até 1280 px), então não perde qualidade no zoom.
       const maxW = W - 2 * M;
-      let s = Math.min(maxW / foto.width, 260 / foto.height);
-      if (y - foto.height * s - 20 < M + 20) {
-        const disp = y - M - 40;
-        if (disp >= 120) s = Math.min(s, disp / foto.height); else cabecalho(T1 + ' (continuação)');
-      }
+      const disp = Math.max(40, y - (M + 20) - 22);
+      const s = Math.min(maxW / foto.width, Math.min(disp, 520) / foto.height);
+      const fw = foto.width * s, fh = foto.height * s, fx = (W - fw) / 2;
       pg.drawText('Foto do desvio:', { x: M, y, size: 10.5, font: fb, color: azul });
-      y -= 8 + foto.height * s;
-      pg.drawImage(foto, { x: M, y, width: foto.width * s, height: foto.height * s });
-      y -= 12;
+      y -= 12 + fh;
+      pg.drawRectangle({ x: fx - 3, y: y - 3, width: fw + 6, height: fh + 6, borderColor: azul, borderWidth: 0.6 });
+      pg.drawImage(foto, { x: fx, y, width: fw, height: fh });
+      RD.__ultimaFoto = { x: fx, y, w: fw, h: fh };
+      y -= 14;
     }
 
     // ---------- Verso ----------
     const T2 = 'Medidas Preventivas / Corretivas';
+    if (!opts.soFrente) {
     cabecalho(T2);
     const temVerso = r.medidas_prev || r.responsavel || r.prazo || r.assinatura || r.data_verso;
     if (!temVerso) {
@@ -170,6 +177,7 @@
     campo('Data:', RD.fmtData(r.data_verso), T2);
     const sit = RD.SITUACOES[RD.situacaoReal(r)] || '';
     campo('Situação:', sit + (r.concluido_em ? ' em ' + RD.fmtData(String(r.concluido_em).slice(0, 10)) : ''), T2);
+    }
 
     rodapes.forEach((p, i) => {
       const t = 'Página ' + (i + 1) + ' de ' + rodapes.length;
@@ -194,9 +202,14 @@
     const sit = r => RD.situacaoReal(r, hoje);
     const pags = [];
     let pg, y;
+    const logoG = RD.logoBytes ? await doc.embedPng(RD.logoBytes).catch(() => null) : null;
+    if (logoG) RD.__usouLogo = true;
     function nova() {
       pg = doc.addPage([W, H]); pags.push(pg);
-      pg.drawText('FAGUNDES', { x: M, y: H - M - 22, size: 22, font: fbi, color: azul });
+      if (logoG) {
+        const s = 30 / logoG.height;
+        pg.drawImage(logoG, { x: M, y: H - M - 28, width: logoG.width * s, height: 30 });
+      } else pg.drawText('FAGUNDES', { x: M, y: H - M - 22, size: 22, font: fbi, color: azul });
       const t = 'Relatório Geral de Desvios';
       pg.drawText(t, { x: W - M - fb.widthOfTextAtSize(t, 14), y: H - M - 18, size: 14, font: fb, color: azul });
       pg.drawLine({ start: { x: M, y: H - M - 32 }, end: { x: W - M, y: H - M - 32 }, thickness: 1, color: azul });
@@ -354,4 +367,50 @@
     if (out.length === 3 && palavras.join(' ').length > out.join(' ').length + 1) out[2] = out[2].replace(/.{0,2}$/, '') + '…';
     return out.map(l => { while (l.length > 1 && font.widthOfTextAtSize(l, size) > larg) l = l.slice(0, -2) + '…'; return l; });
   }
+
+  // vários relatos num PDF só (cada um com frente e verso)
+  RD.pdfVarios = async function (lista, nomeObraFn, aoProgresso) {
+    const L = root.PDFLib;
+    if (!L) throw new Error('biblioteca do PDF não carregou');
+    const final = await L.PDFDocument.create();
+    final.setTitle('Relatos de Desvios');
+    for (let i = 0; i < lista.length; i++) {
+      const um = await L.PDFDocument.load(await RD.pdfRelato(lista[i], nomeObraFn ? nomeObraFn(lista[i]) : ''));
+      (await final.copyPages(um, um.getPageIndices())).forEach(p => final.addPage(p));
+      if (aoProgresso) aoProgresso(i + 1, lista.length);
+    }
+    return await final.save();
+  };
+
+  // cartaz A4 da obra para imprimir: logo, título, nome da obra e QR code grande
+  RD.pdfCartazObra = async function (nomeObra, link, logoBytes) {
+    const L = root.PDFLib;
+    if (!L) throw new Error('biblioteca do PDF não carregou');
+    const doc = await L.PDFDocument.create();
+    doc.setTitle('QR code – Obra ' + nomeObra);
+    const pg = doc.addPage([W, H]);
+    const f = await doc.embedFont(L.StandardFonts.Helvetica);
+    const fb = await doc.embedFont(L.StandardFonts.HelveticaBold);
+    const azul = L.rgb(...AZUL), preto = L.rgb(0, 0, 0), cinza = L.rgb(0.35, 0.35, 0.35);
+    const centro = (t, y, size, font, color) => pg.drawText(t, { x: (W - font.widthOfTextAtSize(t, size)) / 2, y, size, font, color });
+    let y = H - 70;
+    const lb = logoBytes || RD.logoBytes;
+    const logo = lb ? await doc.embedPng(lb).catch(() => null) : null;
+    if (logo) { const h = 90, w = logo.width * h / logo.height; pg.drawImage(logo, { x: (W - w) / 2, y: y - h, width: w, height: h }); y -= h + 40; }
+    else { centro('FAGUNDES', y - 30, 40, fb, azul); y -= 80; }
+    centro('Relato de Desvios', y, 30, fb, azul); y -= 38;
+    centro(limpa('Obra: ' + nomeObra), y, 22, fb, preto); y -= 30;
+    // QR: módulos pretos desenhados como quadrados (vetor = nítido em qualquer tamanho de impressão)
+    const m = RD.qrMatriz(link), n = m.length, lado = 300, mod = lado / n, x0 = (W - lado) / 2, y0 = y - lado - 20;
+    pg.drawRectangle({ x: x0 - 4 * mod, y: y0 - 4 * mod, width: lado + 8 * mod, height: lado + 8 * mod, color: L.rgb(1, 1, 1), borderColor: azul, borderWidth: 1.5 });
+    m.forEach((l, yy) => l.forEach((v, xx) => {
+      if (v) pg.drawRectangle({ x: x0 + xx * mod, y: y0 + (n - 1 - yy) * mod, width: mod + 0.05, height: mod + 0.05, color: preto });
+    }));
+    y = y0 - 4 * mod - 36;
+    centro('Aponte a câmera do celular para o código', y, 15, fb, preto); y -= 22;
+    centro('e registre o desvio que você encontrou. Não precisa de login.', y, 13, f, cinza); y -= 30;
+    centro(limpa(link), y, 9.5, f, cinza);
+    centro('Quase acidente  ·  Condição insegura  ·  Comportamento inseguro', 60, 11, f, azul);
+    return await doc.save();
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

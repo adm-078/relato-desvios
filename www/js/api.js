@@ -45,6 +45,7 @@
   api.enviar = item => req('/rest/v1/rpc/enviar_relato', {
     method: 'POST', body: { p_codigo: item.codigo, p_id: item.id, p_chave: item.chave, p_dados: item.dados }
   });
+  api.meuRelato = (id, chave) => req('/rest/v1/rpc/meu_relato', { method: 'POST', body: { p_id: id, p_chave: chave } });
   api.meus = itens => req('/rest/v1/rpc/meus_relatos', { method: 'POST', body: { p_itens: itens } });
 
   // ---------- sessão do administrador ----------
@@ -92,7 +93,7 @@
     if (!r || !r.length) throw new ErroApi('Relato não encontrado', 'servidor', 404);
     return r[0];
   };
-  api.apagarRelato = id => adm('/rest/v1/relatos?id=eq.' + encodeURIComponent(id), { method: 'DELETE' });
+  api.relatosCompletos = obraId => adm('/rest/v1/relatos?select=*&order=num' + (obraId ? '&obra_id=eq.' + encodeURIComponent(obraId) : ''));
   api.obras = () => adm('/rest/v1/obras?select=*&order=nome');
   api.criarObra = (nome, codigo) => adm('/rest/v1/obras', { method: 'POST', headers: { Prefer: 'return=representation' }, body: { nome, codigo } }).then(r => r[0]);
   api.alterarObra = (id, campos) => adm('/rest/v1/obras?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: campos }).then(r => r[0]);

@@ -1,10 +1,10 @@
 /* Service worker: guarda a página e as bibliotecas para o app abrir sem internet.
    Com internet busca sempre a versão nova (prazo de 6 s); sem internet usa a cópia guardada.
    Chamadas ao Supabase (outro domínio) não passam por aqui. */
-const CACHE = 'relato-desvios-v1';
+const CACHE = 'relato-desvios-v2';
 const ARQUIVOS = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-512.png',
   'js/config.js', 'js/core.js', 'js/api.js', 'js/xlsx.js', 'js/pdf.js', 'js/charts.js', 'js/app.js', 'js/admin.js',
-  'lib/pdf-lib.min.js'];
+  'lib/pdf-lib.min.js', 'lib/qrcode.js', 'js/qr.js', 'logo.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));

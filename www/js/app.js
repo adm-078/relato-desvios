@@ -89,7 +89,7 @@
     $('f_fotoCam').value = ''; $('f_fotoGal').value = ''; $('fotoPrev').innerHTML = '';
     const d = new Date();
     $('f_data').value = RD.hojeISO(d); $('f_hora').value = RD.horaAgora(d);
-    $('f_relator').value = ler('rd_relator', '');
+    $('f_relator').value = '';   // não preenche o nome: quem quiser fica anônimo
     areasSelect();
   }
   function dados() {
@@ -97,7 +97,7 @@
     return {
       tipo, local: $('f_local').value.trim(), data: $('f_data').value, hora: $('f_hora').value,
       descricao: $('f_descricao').value.trim(),
-      sugestoes: $('f_sugestoes').value.trim(), relator: $('f_relator').value.trim(), area, foto
+      sugestoes: $('f_sugestoes').value.trim(), relator: RD.nomeRelator($('f_relator').value), area, foto
     };
   }
 
@@ -181,8 +181,26 @@
       return '<div class="item"><div class="l1"><span>' + (m.num ? 'Nº ' + m.num : 'Aguardando envio') + ' · ' + RD.esc(RD.TIPOS[m.tipo] || '') +
         '</span><span class="sit ' + cls + '">' + sit + '</span></div><div class="l2">' + RD.esc(m.obra || '') + ' · ' + RD.fmtData(m.data) + ' ' + RD.esc(m.hora || '') +
         (m.local ? ' · ' + RD.esc(m.local) : '') + (m.prazo && m.situacao !== 'concluido' ? ' · prazo ' + RD.fmtData(m.prazo) : '') + '</div>' +
-        (m.erro ? '<div class="l2" style="color:var(--vm)">' + RD.esc(m.erro) + '</div>' : '') + '</div>';
+        (m.erro ? '<div class="l2" style="color:var(--vm)">' + RD.esc(m.erro) + '</div>' : '') +
+        (m.apagado ? '' : '<div class="acoes" style="margin-top:8px"><button class="btn sec pe" data-pdf="' + m.id + '">📄 PDF</button></div>') + '</div>';
     }).join('');
+    el.querySelectorAll('[data-pdf]').forEach(b => b.onclick = () => pdfMeu(b.dataset.pdf));
+  }
+
+  async function pdfMeu(id) {
+    const m = ler('rd_meus', []).find(x => x.id === id);
+    if (!m) return;
+    let r = null;
+    try { if (m.num) r = await api.meuRelato(m.id, m.chave); } catch (e) { /* sem internet: usa o que tem no aparelho */ }
+    if (!r) {
+      if (!m.frente) { ui.msg('Sem internet: abra com internet para gerar o PDF deste relato.', 'er', 7000); return; }
+      r = Object.assign({ num: m.num }, m.frente);
+      if (m.num) ui.msg('Sem internet: o PDF sai sem a foto.', 'in', 7000);
+    }
+    try {
+      const bytes = await RD.pdfRelato(r, r.obra || m.obra || '', null, { soFrente: true });
+      await ui.dl(bytes, 'Meu_Relato_' + (r.num || 'na_fila') + '.pdf', 'application/pdf');
+    } catch (e) { ui.erro('Erro ao gerar PDF', e); }
   }
 
   async function enviarRelato() {
@@ -197,9 +215,9 @@
       return;
     }
     const meus = ler('rd_meus', []);
-    meus.push({ id: it.id, chave: it.chave, obra: obra.nome, tipo: d.tipo, data: d.data, hora: d.hora, local: d.local, situacao: 'aberto' });
+    meus.push({ id: it.id, chave: it.chave, obra: obra.nome, tipo: d.tipo, data: d.data, hora: d.hora, local: d.local, situacao: 'aberto',
+      frente: { tipo: d.tipo, local: d.local, data: d.data, hora: d.hora, descricao: d.descricao, sugestoes: d.sugestoes, relator: d.relator, area: d.area } });
     gravar('rd_meus', meus.slice(-300));
-    gravar('rd_relator', d.relator);
     gravar('rd_area', d.area);
     $('btnEnviar').disabled = true;
     await enviarFila();
@@ -267,6 +285,9 @@
   $('tabMeus').onclick = () => abaColab('meus');
   $('lnkAdmin').onclick = e => { e.preventDefault(); if (api.sessao() && ui.mostrarAdmin) ui.mostrarAdmin(); else ui.tela('vLogin'); };
   $('btnVoltar').onclick = () => ui.mostrarColab();
+
+  // logo oficial para os PDFs (fica guardado pelo sw.js para uso offline)
+  fetch('logo.png').then(r => r.ok ? r.arrayBuffer() : null).then(b => { if (b) RD.logoBytes = new Uint8Array(b); }).catch(() => {});
 
   window.addEventListener('online', enviarFila);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) enviarFila(); });

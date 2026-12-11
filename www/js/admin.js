@@ -51,6 +51,7 @@
   function desenharRelatos() {
     const cont = { todos: relatos.length, aberto: 0, em_tratamento: 0, vencido: 0, concluido: 0 };
     encherAreas($('fArea'));
+    encherObrasPdf();
     const porNome = porArea(RD.filtrarNome(relatos, $('busca').value), $('fArea').value);
     cont.todos = porNome.length;
     porNome.forEach(r => cont[sitDe(r)]++);
@@ -96,6 +97,24 @@
   }
   $('busca').addEventListener('input', () => desenharRelatos());
   $('fArea').onchange = () => desenharRelatos();
+  function encherObrasPdf() {
+    const sel = $('fObraPdf'), atual = sel.value;
+    sel.innerHTML = '<option value="">Todas as obras</option>' + obras.map(o => '<option value="' + o.id + '">' + RD.esc(o.nome) + '</option>').join('');
+    if (obras.some(o => String(o.id) === atual)) sel.value = atual;
+  }
+  $('btnPdfTodos').onclick = async () => {
+    const id = $('fObraPdf').value, nome = id ? nomeObra(Number(id)) : '';
+    const b = $('btnPdfTodos'), txt = b.textContent;
+    b.disabled = true;
+    try {
+      const lista = await api.relatosCompletos(id || null);
+      if (!lista || !lista.length) { ui.msg('Nenhum relato ' + (nome ? 'na obra ' + nome : 'ainda') + '.', 'in'); return; }
+      const bytes = await RD.pdfVarios(lista, r => nomeObra(r.obra_id), (k, n) => { b.textContent = 'Gerando ' + k + ' de ' + n + '…'; });
+      await ui.dl(bytes, 'Relatos_' + (nome ? nome.replace(/[^\w\-]+/g, '_') : 'todas_as_obras') + '_' + RD.hojeISO() + '.pdf', 'application/pdf');
+    } catch (e) { if (!falhaSessao(e)) ui.erro('Erro ao gerar os PDFs', e); }
+    finally { b.disabled = false; b.textContent = txt; }
+  };
+
   $('btnPdfGeral').onclick = async () => {
     try {
       const lista = filtrados().map(r => Object.assign({}, r, { obra: nomeObra(r.obra_id) }));
@@ -128,8 +147,7 @@
       '<button class="btn sec pe" id="btnLimparAssin" style="margin-top:6px">Limpar assinatura</button></div>' +
       '<div class="acoes"><button class="btn" id="btnSalvarVerso">Salvar resposta</button>' +
       (r.situacao === 'concluido' ? '<button class="btn sec" id="btnReabrir">Reabrir</button>' : '<button class="btn ok" id="btnConcluir">Marcar como concluído</button>') +
-      '<button class="btn sec" id="btnPdf">Baixar PDF</button><button class="btn sec" id="btnFechar">Fechar</button>' +
-      '<button class="btn vm" id="btnApagar" style="margin-left:auto">Apagar relato</button></div>';
+      '<button class="btn sec" id="btnPdf">Baixar PDF</button><button class="btn sec" id="btnFechar">Fechar</button></div>';
     $('modal').classList.remove('hide');
     $('modal').scrollTop = 0;
     prepararAssinatura(r.assinatura);
@@ -139,7 +157,6 @@
     if ($('btnConcluir')) $('btnConcluir').onclick = () => salvar(true);
     if ($('btnReabrir')) $('btnReabrir').onclick = reabrir;
     $('btnPdf').onclick = () => pdf(aberto);
-    $('btnApagar').onclick = apagar;
   }
   function fechar() { $('modal').classList.add('hide'); $('modalBox').innerHTML = ''; aberto = null; }
 
@@ -191,17 +208,6 @@
       desenharRelatos(); desenharGraficos();
       if (concluir) fechar(); else abrir(aberto.id);
     } catch (e) { if (!falhaSessao(e)) ui.erro('Erro ao salvar', e); }
-  }
-  async function apagar() {
-    const r = aberto;
-    if (!confirm('Apagar o relato Nº ' + r.num + '?\nEle some da lista, do Excel e dos gráficos. Isso não pode ser desfeito.')) return;
-    try {
-      await api.apagarRelato(r.id);
-      relatos = relatos.filter(x => x.id !== r.id);
-      fechar();
-      desenharRelatos(); desenharGraficos();
-      ui.msg('Relato Nº ' + r.num + ' apagado.', 'ok');
-    } catch (e) { if (!falhaSessao(e)) ui.erro('Erro ao apagar', e); }
   }
   async function reabrir() {
     try {
@@ -318,6 +324,7 @@
         ' <span class="muted">· ' + n + (n === 1 ? ' relato' : ' relatos') + '</span>' +
         '<div class="lk">' + RD.esc(link) + '</div><div class="acoes" style="margin-top:6px">' +
         '<button class="btn pe" data-a="copiar">Copiar link</button>' + (navigator.share ? '<button class="btn sec pe" data-a="enviar">Enviar…</button>' : '') +
+        '<button class="btn sec pe" data-a="qr">QR code</button>' +
         '<button class="btn sec pe" data-a="editar">Editar nome</button>' +
         '<button class="btn sec pe" data-a="trocar">Trocar link</button>' +
         '<button class="btn sec pe" data-a="ativo">' + (o.ativo ? 'Desativar' : 'Ativar') + '</button>' +
@@ -356,11 +363,31 @@
     }
   }
 
+  function mostrarQr(o, link) {
+    let svg;
+    try { svg = RD.qrSvg(link, 260); } catch (e) { ui.erro('Erro no QR code', e); return; }
+    $('modalBox').innerHTML = '<div class="top"><b style="color:var(--az);font-size:17px">QR code · Obra ' + RD.esc(o.nome) + '</b></div>' +
+      '<div class="card" style="text-align:center">' + svg +
+      '<p class="muted" style="margin:10px 0 0">Imprima e cole no canteiro, refeitório ou ônibus. Quem apontar a câmera do celular abre o formulário desta obra, sem login.</p>' +
+      '<p class="lk" style="font-size:13px;word-break:break-all;color:var(--mu)">' + RD.esc(link) + '</p></div>' +
+      '<div class="acoes"><button class="btn" id="btnCartaz">📄 Baixar cartaz para imprimir (PDF)</button>' +
+      '<button class="btn sec" id="btnQrCopiar">Copiar link</button><button class="btn sec" id="btnFechar">Fechar</button></div>' +
+      (o.ativo ? '' : '<p class="muted" style="color:var(--vm)">Atenção: esta obra está desativada; o QR code não aceita relatos até você ativar.</p>');
+    $('modal').classList.remove('hide');
+    $('btnFechar').onclick = fechar;
+    $('btnQrCopiar').onclick = async () => { try { await navigator.clipboard.writeText(link); ui.msg('Link copiado.', 'ok'); } catch (e) { window.prompt('Copie o link:', link); } };
+    $('btnCartaz').onclick = async () => {
+      try { await ui.dl(await RD.pdfCartazObra(o.nome, link), 'QR_Obra_' + o.nome.replace(/[^\w\-]+/g, '_') + '.pdf', 'application/pdf'); }
+      catch (e) { ui.erro('Erro ao gerar o cartaz', e); }
+    };
+  }
+
   async function acaoObra(id, a) {
     const o = obras.find(x => x.id === id);
     if (!o) return;
     const link = RD.linkObra(location.href, o.codigo);
     if (a === 'editar') { editObra = id; editArea = -1; desenharEdit(); return; }
+    if (a === 'qr') { mostrarQr(o, link); return; }
     if (a === 'cancelar') { editObra = null; desenharEdit(); return; }
     try {
       if (a === 'salvarNome') {
